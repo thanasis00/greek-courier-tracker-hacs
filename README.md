@@ -43,7 +43,7 @@ Restart Home Assistant.
 3. Optionally enter your first tracking number (you can add more any time)
 4. Set the minutes between checks per shipment (default and minimum: 15, see [How often couriers are checked](#how-often-couriers-are-checked))
 
-Later, Configure → Settings lets you change the scan interval, remove delivered shipments automatically a number of days after delivery (off by default), keep removed shipments in a history (see [History of removed shipments](#history-of-removed-shipments)), and get a notice when a shipment has had no new update for a number of days (**No movement notice**, off by default; see [Shipments that don't move](#shipments-that-dont-move)).
+Later, Configure → Settings lets you change the scan interval, remove delivered shipments automatically a number of days after delivery (off by default), keep removed shipments in a history (see [History of removed shipments](#history-of-removed-shipments)), get a notice when a shipment has had no new update for a number of days (**No movement notice**, off by default; see [Shipments that don't move](#shipments-that-dont-move)), and show the shipments as a to-do list (**Shipments to-do list**, off by default; see [Adding Tracking Numbers](#adding-tracking-numbers)).
 
 ### History of removed shipments
 
@@ -82,7 +82,7 @@ No interval guarantees that a courier won't block you. Home Assistant on a VPS o
 The courier is detected automatically unless you pick one: couriers whose number format matches are tried first, and once found, only that courier is asked on later updates. Use whichever is handiest:
 
 - **Dashboard card**: type the tracking number, an optional name and an optional courier, then press Add (see below).
-- **Shipments to-do list**: add an item such as `SE123456789GR New shoes` to the *Shipments* list (To-do lists in the sidebar, the mobile app or Assist). Delivered shipments are checked off automatically and deleting an item stops tracking it.
+- **Shipments to-do list**: add an item such as `SE123456789GR New shoes` to the *Shipments* list (To-do lists in the sidebar, the mobile app or Assist). Delivered shipments are checked off automatically and deleting an item stops tracking it. The list is optional: turn it on or off with **Shipments to-do list** in Configure → Settings. It is off in new installations and stays on in those set up with version 1.7.1 or earlier. Nothing else needs it; turning it off removes only the list. If no other integration has lists, the *To-do lists* page leaves the sidebar after a restart.
 - **Actions**: call `greek_courier_tracker.add_tracking` / `greek_courier_tracker.remove_tracking` from scripts and automations:
 
   ```yaml

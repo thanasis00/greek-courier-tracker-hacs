@@ -3,6 +3,9 @@
 Every tracked number is an item of the "Shipments" list: adding an item starts
 tracking it, deleting an item stops tracking it, and items are checked off
 automatically when the shipment is delivered.
+
+The list is optional (Configure → Settings): the platform is only loaded when it
+is on, see _async_apply_todo_setting.
 """
 
 from __future__ import annotations
@@ -31,6 +34,7 @@ from .tracking import (
     rename_tracking_item,
     save_tracking_data,
     status_text,
+    todo_unique_id,
 )
 
 
@@ -59,7 +63,7 @@ class GreekCourierShipmentsTodo(CoordinatorEntity, TodoListEntity):
     def __init__(self, coordinator: GreekCourierDataUpdateCoordinator, entry: ConfigEntry) -> None:
         super().__init__(coordinator)
         self._entry = entry
-        self._attr_unique_id = f"{entry.entry_id}_shipments"
+        self._attr_unique_id = todo_unique_id(entry.entry_id)
 
     @property
     def device_info(self) -> DeviceInfo:

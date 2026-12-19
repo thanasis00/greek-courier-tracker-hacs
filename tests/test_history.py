@@ -250,6 +250,7 @@ class TestKeepInHistory:
             **base, **{number: _result(number) for number in numbers}
         })
         coordinator.async_set_updated_data = MagicMock()
+        coordinator.todo_loaded = True  # an entry without the setting has the to-do list
         hass = coordinator.hass
         hass.data = {"greek_courier_tracker": {"entry_1": coordinator}}
         entry = coordinator.entry

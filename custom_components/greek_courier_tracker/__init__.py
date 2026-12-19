@@ -78,6 +78,7 @@ from .tracking import (
     get_auto_remove_days,
     get_scan_interval,
     get_no_movement_days,
+    get_todo_list,
     get_tracking_data,
     last_movement,
     no_movement_text,
@@ -86,9 +87,11 @@ from .tracking import (
     save_tracking_data,
     sensor_unique_id,
     status_text,
+    todo_unique_id,
 )
 
-PLATFORMS: list[Platform] = [Platform.SENSOR, Platform.TODO]
+# The to-do list is optional, see _async_apply_todo_setting
+PLATFORMS: list[Platform] = [Platform.SENSOR]
 CONFIG_SCHEMA = cv.config_entry_only_config_schema(DOMAIN)
 _LOGGER = logging.getLogger(__name__)
 
@@ -248,6 +251,7 @@ async def async_setup_entry(hass: HomeAssistant, entry: ConfigEntry) -> bool:
         hass.data.setdefault(DOMAIN, {})[entry.entry_id] = coordinator
 
         await hass.config_entries.async_forward_entry_setups(entry, PLATFORMS)
+        await _async_apply_todo_setting(hass, entry, coordinator)
 
         entry.async_on_unload(entry.add_update_listener(_async_update_listener))
 
@@ -271,7 +275,11 @@ async def async_setup_entry(hass: HomeAssistant, entry: ConfigEntry) -> bool:
 async def async_unload_entry(hass: HomeAssistant, entry: ConfigEntry) -> bool:
     """Unload a config entry."""
     _LOGGER.info("Unloading Greek Courier Tracker: %s", entry.entry_id)
-    unload_ok = await hass.config_entries.async_unload_platforms(entry, PLATFORMS)
+    coordinator: GreekCourierDataUpdateCoordinator | None = hass.data.get(DOMAIN, {}).get(entry.entry_id)
+    platforms = list(PLATFORMS)
+    if coordinator is not None and coordinator.todo_loaded:
+        platforms.append(Platform.TODO)
+    unload_ok = await hass.config_entries.async_unload_platforms(entry, platforms)
     if unload_ok:
         hass.data.get(DOMAIN, {}).pop(entry.entry_id, None)
         async_dispatcher_send(hass, SIGNAL_HISTORY_UPDATED)
@@ -282,6 +290,34 @@ async def async_remove_entry(hass: HomeAssistant, entry: ConfigEntry) -> None:
     """Delete the history of removed shipments with the entry."""
     await ShipmentHistory(hass, entry.entry_id).async_remove()
     await Store(hass, 1, no_movement_store_key(entry.entry_id)).async_remove()
+
+
+async def _async_apply_todo_setting(
+    hass: HomeAssistant, entry: ConfigEntry, coordinator: GreekCourierDataUpdateCoordinator
+) -> None:
+    """Load or unload the to-do list to match its setting.
+
+    The platform isn't loaded at all when the list is off: loading it is what adds
+    the "To-do lists" page to the sidebar of a Home Assistant without other lists.
+    """
+    async with coordinator.todo_lock:
+        if get_todo_list(entry):
+            if not coordinator.todo_loaded:
+                await hass.config_entries.async_forward_entry_setups(entry, [Platform.TODO])
+                coordinator.todo_loaded = True
+            return
+
+        if coordinator.todo_loaded:
+            if not await hass.config_entries.async_unload_platforms(entry, [Platform.TODO]):
+                _LOGGER.warning("Could not unload the to-do list")
+                return
+            coordinator.todo_loaded = False
+
+        # Otherwise the list would stay behind as an unavailable entity
+        registry = er.async_get(hass)
+        entity_id = registry.async_get_entity_id(Platform.TODO, DOMAIN, todo_unique_id(entry.entry_id))
+        if entity_id:
+            registry.async_remove(entity_id)
 
 
 async def _async_update_listener(hass: HomeAssistant, entry: ConfigEntry) -> None:
@@ -295,6 +331,8 @@ async def _async_update_listener(hass: HomeAssistant, entry: ConfigEntry) -> Non
         _LOGGER.info("Config entry updated, reloading: %s", entry.entry_id)
         await hass.config_entries.async_reload(entry.entry_id)
         return
+
+    await _async_apply_todo_setting(hass, entry, coordinator)
 
     changes = await coordinator.async_apply_tracking_data(
         get_tracking_data(entry), get_scan_interval(entry)
@@ -387,6 +425,9 @@ class GreekCourierDataUpdateCoordinator(DataUpdateCoordinator[dict[str, Tracking
         self._no_movement_store: Store[dict[str, str]] | None = (
             Store(hass, 1, no_movement_store_key(entry.entry_id)) if entry is not None else None
         )
+        # The to-do list can be turned on and off (_async_apply_todo_setting)
+        self.todo_loaded = False
+        self.todo_lock = asyncio.Lock()
         self._apply_lock = asyncio.Lock()
         self._fetch_lock = asyncio.Lock()
         self._schedule = CourierSchedule()

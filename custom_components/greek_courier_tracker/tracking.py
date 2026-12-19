@@ -15,6 +15,7 @@ from .const import (
     CONF_NO_MOVEMENT_DAYS,
     CONF_LEGACY_SCAN_INTERVAL_HOURS,
     CONF_SCAN_INTERVAL,
+    CONF_TODO_LIST,
     CONF_TRACKING_NUMBERS,
     DEFAULT_AUTO_REMOVE_DELIVERED,
     DEFAULT_NO_MOVEMENT_DAYS,
@@ -95,6 +96,11 @@ def sensor_unique_id(entry_id: str, tracking_number: str) -> str:
     return f"{entry_id}_{tracking_number}"
 
 
+def todo_unique_id(entry_id: str) -> str:
+    """Return the unique ID of the to-do list."""
+    return f"{entry_id}_shipments"
+
+
 def normalize_tracking_number(tracking_number: str) -> str:
     """Normalize a tracking number (strip spaces, uppercase)."""
     return re.sub(r"\s+", "", tracking_number or "").upper()
@@ -140,6 +146,18 @@ def get_auto_remove_days(entry: ConfigEntry) -> int:
 def get_no_movement_days(entry: ConfigEntry) -> int:
     """Days without a new event before a notice (0: no notice)."""
     return int((entry.options or {}).get(CONF_NO_MOVEMENT_DAYS, DEFAULT_NO_MOVEMENT_DAYS))
+
+
+def get_todo_list(entry: ConfigEntry) -> bool:
+    """Whether the shipments are also a to-do list (options first, then data).
+
+    New entries store the setting when they are created. Entries without it come
+    from older versions, which always had the list, so they keep it.
+    """
+    for source in (entry.options or {}, entry.data):
+        if CONF_TODO_LIST in source:
+            return bool(source[CONF_TODO_LIST])
+    return True
 
 
 # The couriers give local (Greek) times

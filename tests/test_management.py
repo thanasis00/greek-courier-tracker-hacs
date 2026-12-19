@@ -1,5 +1,6 @@
 """Tests for managing tracking numbers: helpers, actions, to-do list, options menu and card."""
 
+import asyncio
 import re
 from pathlib import Path
 from types import SimpleNamespace
@@ -16,6 +17,7 @@ from custom_components.greek_courier_tracker.tracking import (
     TrackingNumberNotFoundError,
     add_tracking_item,
     build_options,
+    get_todo_list,
     get_tracking_data,
     parse_tracking_input,
     remove_tracking_items,
@@ -427,6 +429,131 @@ class TestShipmentsTodo:
         assert options["tracking_numbers"] == [_item("B2")]
 
 
+class TestTodoListSetting:
+    """The to-do list can be turned off."""
+
+    @staticmethod
+    def _setup(enabled, loaded, list_entity="todo.greek_courier_tracker_shipments"):
+        """A loaded entry: hass, entry, coordinator and entity registry."""
+        entry = _entry([_item("A1")])
+        if enabled is not None:
+            entry.options = {**entry.options, "todo_list": enabled}
+        coordinator = SimpleNamespace(todo_loaded=loaded, todo_lock=asyncio.Lock())
+        hass = MagicMock()
+        hass.data = {"greek_courier_tracker": {"entry_1": coordinator}}
+        hass.config_entries.async_forward_entry_setups = AsyncMock()
+        hass.config_entries.async_unload_platforms = AsyncMock(return_value=True)
+        registry = MagicMock()
+        registry.async_get_entity_id.return_value = list_entity
+        return hass, entry, coordinator, registry
+
+    @staticmethod
+    async def _apply(hass, entry, coordinator, registry):
+        from custom_components.greek_courier_tracker import _async_apply_todo_setting
+
+        with patch("custom_components.greek_courier_tracker.er.async_get", return_value=registry):
+            await _async_apply_todo_setting(hass, entry, coordinator)
+
+    def test_older_entries_keep_the_list(self):
+        """Without the setting (set up by an older version) the list is on; options win over data."""
+        entry = SimpleNamespace(data={"tracking_numbers": []}, options={})
+        assert get_todo_list(entry) is True
+        entry.data["todo_list"] = False
+        assert get_todo_list(entry) is False
+        entry.options["todo_list"] = True
+        assert get_todo_list(entry) is True
+
+    def test_changing_shipments_keeps_the_setting(self):
+        """Adding or removing a number doesn't turn the list on or off."""
+        entry = _entry([_item("A1")])
+        entry.options["todo_list"] = False
+        assert build_options(entry, [])["todo_list"] is False
+
+    @pytest.mark.asyncio
+    @pytest.mark.parametrize("enabled", [True, None])
+    async def test_on(self, enabled):
+        """The platform is loaded once."""
+        setup = self._setup(enabled, loaded=False)
+        hass, entry, coordinator, registry = setup
+
+        await self._apply(*setup)
+        await self._apply(*setup)
+
+        hass.config_entries.async_forward_entry_setups.assert_awaited_once_with(entry, ["todo"])
+        assert coordinator.todo_loaded is True
+        registry.async_remove.assert_not_called()
+
+    @pytest.mark.asyncio
+    async def test_off_from_the_start(self):
+        """The platform is never loaded; a list left from before is removed."""
+        setup = self._setup(False, loaded=False)
+        hass, _, coordinator, registry = setup
+
+        await self._apply(*setup)
+
+        hass.config_entries.async_forward_entry_setups.assert_not_awaited()
+        hass.config_entries.async_unload_platforms.assert_not_awaited()
+        assert coordinator.todo_loaded is False
+        registry.async_get_entity_id.assert_called_once_with("todo", "greek_courier_tracker", "entry_1_shipments")
+        registry.async_remove.assert_called_once_with("todo.greek_courier_tracker_shipments")
+
+    @pytest.mark.asyncio
+    async def test_turned_off(self):
+        """The running list is unloaded and its entity removed."""
+        setup = self._setup(False, loaded=True)
+        hass, entry, coordinator, registry = setup
+
+        await self._apply(*setup)
+
+        hass.config_entries.async_unload_platforms.assert_awaited_once_with(entry, ["todo"])
+        assert coordinator.todo_loaded is False
+        registry.async_remove.assert_called_once_with("todo.greek_courier_tracker_shipments")
+
+    @pytest.mark.asyncio
+    async def test_off_without_a_list(self):
+        """A new installation has no entity to remove."""
+        setup = self._setup(False, loaded=False, list_entity=None)
+        await self._apply(*setup)
+        setup[3].async_remove.assert_not_called()
+
+    @pytest.mark.asyncio
+    @pytest.mark.parametrize(("loaded", "platforms"), [(True, ["sensor", "todo"]), (False, ["sensor"])])
+    async def test_unload_entry(self, loaded, platforms):
+        """Only loaded platforms are unloaded: Home Assistant fails on the others."""
+        from custom_components.greek_courier_tracker import async_unload_entry
+
+        hass, entry, _, _ = self._setup(loaded, loaded)
+        with patch("custom_components.greek_courier_tracker.async_dispatcher_send"):
+            assert await async_unload_entry(hass, entry) is True
+        hass.config_entries.async_unload_platforms.assert_awaited_once_with(entry, platforms)
+
+    @pytest.mark.asyncio
+    async def test_settings_form(self):
+        """Configure → Settings shows the current value and saves the new one."""
+        from custom_components.greek_courier_tracker.config_flow import GreekCourierTrackerOptionsFlow
+
+        for saved, shown in ((None, True), (False, False), (True, True)):
+            entry = self._setup(saved, loaded=False)[1]
+            result = await GreekCourierTrackerOptionsFlow(entry).async_step_settings()
+            defaults = {str(key): key.default() for key in result["data_schema"].schema}
+            assert defaults["todo_list"] is shown
+
+        result = await GreekCourierTrackerOptionsFlow(entry).async_step_settings(
+            {"scan_interval_minutes": 30, "auto_remove_delivered": 0, "todo_list": False}
+        )
+        assert result["data"]["todo_list"] is False
+
+    def test_settings_are_translated(self):
+        """Every setting has a label and an explanation in both languages."""
+        import json
+
+        for name in ("strings.json", "translations/en.json", "translations/el.json"):
+            texts = json.loads((COMPONENT_DIR / name).read_text(encoding="utf-8"))
+            settings = texts["options"]["step"]["settings"]
+            assert "todo_list" in settings["data"], name
+            assert set(settings["data"]) == set(settings["data_description"]), name
+
+
 class TestOptionsMenu:
     """Tests for the Configure menu."""
 
@@ -577,6 +704,13 @@ class TestConfigFlowUserStep:
         result = await self._flow([]).async_step_user({"tracking_numbers": "", "scan_interval_minutes": 15})
         assert result["type"] == "create_entry"
         assert result["data"]["tracking_numbers"] == []
+
+    @pytest.mark.asyncio
+    async def test_todo_list_is_off(self):
+        """New installations start without the to-do list."""
+        result = await self._flow([]).async_step_user({"tracking_numbers": "A1", "scan_interval_minutes": 15})
+        assert result["data"]["todo_list"] is False
+        assert get_todo_list(SimpleNamespace(data=result["data"], options={})) is False
 
 
 class TestMergeEntries:

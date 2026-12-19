@@ -28,6 +28,7 @@ from .const import (
     CONF_KEEP_HISTORY,
     CONF_LEGACY_SCAN_INTERVAL_HOURS,
     CONF_SCAN_INTERVAL,
+    CONF_TODO_LIST,
     CONF_TRACKING_NUMBERS,
     CONF_TRACKING_NAME,
     CONF_STOP_TRACKING_DELIVERED,
@@ -37,6 +38,7 @@ from .const import (
     DEFAULT_NO_MOVEMENT_DAYS,
     DEFAULT_KEEP_HISTORY,
     DEFAULT_SCAN_INTERVAL,
+    DEFAULT_TODO_LIST,
     DEFAULT_NAME,
     DOMAIN,
     MAX_HISTORY_DAYS,
@@ -47,7 +49,7 @@ from .const import (
     COURIER_NAMES,
 )
 from .owners import async_owner_options, owner_name, request_user_id
-from .tracking import get_scan_interval
+from .tracking import get_scan_interval, get_todo_list
 
 _LOGGER = logging.getLogger(__name__)
 
@@ -165,7 +167,7 @@ class GreekCourierTrackerConfigFlow(config_entries.ConfigFlow, domain=DOMAIN):
         errors: dict[str, str] = {}
 
         # One entry holds all tracking numbers; more are added from Configure,
-        # the dashboard card, the Shipments to-do list or the add_tracking action
+        # the dashboard card, the to-do list (if it is on) or the add_tracking action
         if self._async_current_entries():
             return self.async_abort(reason="single_instance_allowed")
 
@@ -191,6 +193,7 @@ class GreekCourierTrackerConfigFlow(config_entries.ConfigFlow, domain=DOMAIN):
             data = {
                 CONF_TRACKING_NUMBERS: tracking_data,
                 CONF_SCAN_INTERVAL: scan_interval,
+                CONF_TODO_LIST: DEFAULT_TODO_LIST,
                 "name": DEFAULT_NAME,
             }
             _LOGGER.info("Creating config entry with data: %s", data)
@@ -352,11 +355,11 @@ class GreekCourierTrackerOptionsFlow(config_entries.OptionsFlow):
         return self.async_show_form(step_id="delete_select", data_schema=schema)
 
     async def async_step_settings(self, user_input: dict[str, Any] | None = None):
-        """Change the scan interval, the clean-up of deliveries and the history."""
+        """Change the scan interval, the clean-up of deliveries, the history and the to-do list."""
         if user_input is not None:
             data = self._options_data(scan_interval=user_input[CONF_SCAN_INTERVAL])
             data[CONF_AUTO_REMOVE_DELIVERED] = user_input.get(CONF_AUTO_REMOVE_DELIVERED, 0)
-            for key in (CONF_KEEP_HISTORY, CONF_HISTORY_DAYS, CONF_NO_MOVEMENT_DAYS):
+            for key in (CONF_KEEP_HISTORY, CONF_HISTORY_DAYS, CONF_NO_MOVEMENT_DAYS, CONF_TODO_LIST):
                 if key in user_input:
                     data[key] = user_input[key]
             return self.async_create_entry(title="", data=data)
@@ -377,6 +380,8 @@ class GreekCourierTrackerOptionsFlow(config_entries.OptionsFlow):
             vol.Required(
                 CONF_NO_MOVEMENT_DAYS, default=options.get(CONF_NO_MOVEMENT_DAYS, DEFAULT_NO_MOVEMENT_DAYS)
             ): vol.All(vol.Coerce(int), vol.Range(min=0, max=MAX_NO_MOVEMENT_DAYS)),
+            # The shipments as a Home Assistant to-do list (todo.py)
+            vol.Required(CONF_TODO_LIST, default=get_todo_list(self.config_entry)): bool,
         })
         return self.async_show_form(step_id="settings", data_schema=schema)
 

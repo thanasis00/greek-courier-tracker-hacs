@@ -17,6 +17,7 @@ CONF_STOP_TRACKING_DELIVERED: Final = "stop_tracking_delivered"  # Stop tracking
 CONF_KEEP_HISTORY: Final = "keep_history"  # Keep removed shipments as frozen history (shipment_history.py)
 CONF_HISTORY_DAYS: Final = "history_days"  # Days a removed shipment stays in the history
 CONF_NO_MOVEMENT_DAYS: Final = "no_movement_days"  # Days without a new event before a notice
+CONF_TODO_LIST: Final = "todo_list"  # Show the shipments as a to-do list (todo.py)
 
 # Default values
 DEFAULT_SCAN_INTERVAL: Final = 15  # minutes per request to a courier
@@ -29,6 +30,7 @@ DEFAULT_HISTORY_DAYS: Final = 0  # days in the history, 0 = forever
 MAX_HISTORY_DAYS: Final = 3650
 DEFAULT_NO_MOVEMENT_DAYS: Final = 0  # 0 = no notice
 MAX_NO_MOVEMENT_DAYS: Final = 60
+DEFAULT_TODO_LIST: Final = False  # new entries; older ones keep their list (get_todo_list)
 
 # Polling of the couriers (see scheduling.py)
 MAX_COURIER_INTERVAL: Final = 60  # minutes, however many shipments a courier has
