@@ -169,6 +169,9 @@ window.SCENARIOS = [
   { name: "hide-delivered", width: 520, config: { ...NO_FORM, show_delivered: false }, states: states(STAGES) },
   { name: "empty", width: 520, config: {}, states: {} },
   { name: "empty-no-form", width: 520, config: NO_FORM, states: {} },
+  // Without the cog: only admins can open the settings
+  { name: "not-admin", width: 520, config: NO_FORM, states: states(STAGES[1]), admin: false },
+  { name: "long-title-narrow", width: 340, config: { ...NO_FORM, title: "Αποστολές για το σπίτι και το γραφείο" }, states: states(STAGES[1]) },
 ];
 
 // Each scenario in both languages
@@ -183,7 +186,7 @@ window.fakeHass = (scenario) => ({
   locale: { language: scenario.language },
   entities: {},
   devices: {},
-  user: { id: "u1", name: "Αθανάσιος" },
+  user: { id: "u1", name: "Αθανάσιος", is_admin: scenario.admin !== false },
   callService: async () => {},
   callWS: async () => ({}),
   connection: {

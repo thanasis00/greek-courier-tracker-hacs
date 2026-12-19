@@ -883,6 +883,14 @@ class TestFrontendCard:
         for service, spec in described.items():
             assert set(spec["fields"]) == set(strings[service]["fields"]), service
 
+    def test_card_settings_link(self):
+        """The cog opens the page of this integration."""
+        from custom_components.greek_courier_tracker.const import DOMAIN
+
+        source = self.CARD.read_text(encoding="utf-8")
+        assert f'const DOMAIN = "{DOMAIN}";' in source
+        assert "const SETTINGS_URL = `/config/integrations/integration/${DOMAIN}`;" in source
+
     def test_card_file_name_matches_const(self):
         """The registered card URL points to an existing file."""
         from custom_components.greek_courier_tracker.const import CARD_FILENAME

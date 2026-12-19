@@ -10,12 +10,15 @@
  *   show_delivered: true      # optional, default true
  *   show_history: true        # optional, default true: removed shipments kept
  *                             # by the integration (Configure → Settings)
+ *   show_settings: true       # optional, default true: the cog, for admins
  *   entities: [...]           # optional, default: all tracking sensors
  *   entry_id: ...             # optional, config entry that new numbers go to
  */
 
 const CARD_TYPE = "greek-courier-tracker-card";
 const DOMAIN = "greek_courier_tracker";
+// The page of the integration, with its Configure button (admins only)
+const SETTINGS_URL = `/config/integrations/integration/${DOMAIN}`;
 const PENDING_TIMEOUT_MS = 90 * 1000;
 // Sensors are briefly unavailable while the integration (re)loads
 const RELOAD_GRACE_MS = 60 * 1000;
@@ -37,6 +40,7 @@ const STRINGS = {
   en: {
     title: "Shipments",
     active: (count) => `${count} active`,
+    settings: "Settings",
     tracking_number: "Tracking number",
     name: "Name (optional)",
     courier: "Courier",
@@ -91,6 +95,7 @@ const STRINGS = {
   el: {
     title: "Αποστολές",
     active: (count) => (count === 1 ? "1 ενεργή" : `${count} ενεργές`),
+    settings: "Ρυθμίσεις",
     tracking_number: "Αριθμός αποστολής",
     name: "Όνομα (προαιρετικό)",
     courier: "Εταιρεία",
@@ -157,7 +162,12 @@ const STYLES = `
   ha-card { padding: 16px; }
   .header { display: flex; align-items: center; justify-content: space-between; gap: 8px; margin-bottom: 12px; }
   .title { display: flex; align-items: center; gap: 8px; font-size: 18px; font-weight: 500; color: var(--primary-text-color); }
+  .header-end { flex: none; display: flex; align-items: center; gap: 10px; }
   .count { font-size: 13px; color: var(--secondary-text-color); }
+  /* The padding makes it easier to tap, the margin keeps the header as high as it was */
+  a.settings { display: inline-flex; padding: 8px; margin: -8px; border-radius: 50%; color: var(--secondary-text-color); }
+  a.settings:hover, a.settings:focus-visible { color: var(--primary-text-color); }
+  a.settings ha-icon { --mdc-icon-size: 20px; }
   form { display: grid; grid-template-columns: minmax(0, 2fr) minmax(0, 1.5fr) minmax(0, 1.5fr) auto; gap: 8px; }
   form.with-owner { grid-template-columns: minmax(0, 2fr) minmax(0, 1.5fr) minmax(0, 1.5fr) minmax(0, 1.2fr) auto; }
   input, select { font: inherit; font-size: 14px; color: var(--primary-text-color); background: var(--secondary-background-color, rgba(127, 127, 127, 0.08)); border: 1px solid var(--divider-color); border-radius: 8px; height: 40px; padding: 0 10px; min-width: 0; box-sizing: border-box; width: 100%; }
@@ -306,7 +316,7 @@ class GreekCourierTrackerCard extends HTMLElement {
   }
 
   setConfig(config) {
-    this._config = { show_add_form: true, show_delivered: true, show_history: true, ...(config || {}) };
+    this._config = { show_add_form: true, show_delivered: true, show_history: true, show_settings: true, ...(config || {}) };
     this._built = false;
     this._signature = "";
     if (this._hass) this._update();
@@ -546,6 +556,9 @@ class GreekCourierTrackerCard extends HTMLElement {
     const showOwners = people.length > 1;
     const me = people.find((person) => person.userId === this._hass.user?.id);
     const ownerOptions = this._ownerOptions(people, me ? me.entityId : "");
+    // Home Assistant opens the configuration only to admins. It follows links of
+    // its own pages without loading the page again, so a plain link is enough
+    const showSettings = this._config.show_settings !== false && Boolean(this._hass.user?.is_admin);
 
     if (!this.shadowRoot) this.attachShadow({ mode: "open" });
     this.shadowRoot.innerHTML = `
@@ -553,7 +566,10 @@ class GreekCourierTrackerCard extends HTMLElement {
       <ha-card>
         <div class="header">
           <div class="title"><ha-icon icon="mdi:package-variant-closed"></ha-icon><span>${escapeHtml(this._config.title || t.title)}</span></div>
-          <span class="count"></span>
+          <div class="header-end">
+            <span class="count"></span>
+            ${showSettings ? `<a class="settings" href="${SETTINGS_URL}" title="${escapeHtml(t.settings)}" aria-label="${escapeHtml(t.settings)}"><ha-icon icon="mdi:cog"></ha-icon></a>` : ""}
+          </div>
         </div>
         ${showForm ? `
           <form autocomplete="off"${showOwners ? ' class="with-owner"' : ""}>

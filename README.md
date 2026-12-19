@@ -153,6 +153,7 @@ Couriers word their updates differently, and not every courier reports every sta
 | `show_add_form` | `true` | Show the form for adding tracking numbers |
 | `show_delivered` | `true` | Show delivered shipments |
 | `show_history` | `true` | Show the [history of removed shipments](#history-of-removed-shipments) (when there is one) |
+| `show_settings` | `true` | Show the cog that opens the integration's page, where Configure → Settings is (administrators only) |
 | `entities` | all | Only show these tracking sensors |
 | `entry_id` | first entry | Config entry that new numbers are added to |
 
