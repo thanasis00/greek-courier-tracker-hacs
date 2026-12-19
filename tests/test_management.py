@@ -99,6 +99,36 @@ class TestTrackingHelpers:
         """Free text is split into tracking number and optional name."""
         assert parse_tracking_input(text) == expected
 
+    @pytest.mark.parametrize("text,expected", [
+        ("SE 987 654 321 GR", ("SE987654321GR", None)),
+        ("se 987 654 321 gr  New shoes", ("SE987654321GR", "New shoes")),
+        ("SE987654321 GR New shoes", ("SE987654321GR", "New shoes")),
+        ("SE 987 654 321 GR: New shoes: red", ("SE987654321GR", "New shoes: red")),
+        ("SE 987 654 321 GR 10:30 delivery", ("SE987654321GR", "10:30 delivery")),
+        # The longest known number counts, not the 7 digits it starts with
+        ("123 4567 890", ("1234567890", None)),
+        ("7000 4962 8797 For mum", ("700049628797", "For mum")),
+        # Together with the name 13 letters and digits, like a Skroutz number
+        ("1234 567 890 Box", ("1234567890", "Box")),
+        # A colon ends the number, when the name starts with digits too
+        ("1234 567 890: 2 boxes", ("1234567890", "2 boxes")),
+    ])
+    def test_parse_number_in_groups(self, text, expected):
+        """A number written with spaces is read as one number."""
+        assert parse_tracking_input(text) == expected
+
+    @pytest.mark.parametrize("text,expected", [
+        ("SE123456789GR iPhone 16", ("SE123456789GR", "iPhone 16")),
+        ("1234567890 12 eggs", ("1234567890", "12 eggs")),
+        ("1234567 890 pack", ("1234567", "890 pack")),
+        ("E8GYRRONRYKL9 Nike", ("E8GYRRONRYKL9", "Nike")),
+        ("ABC12345 Shoes", ("ABC12345", "Shoes")),
+        ("A1 My new shoes", ("A1", "My new shoes")),
+    ])
+    def test_parse_keeps_the_name_apart(self, text, expected):
+        """A complete number, or one of an unknown format, doesn't take words from the name."""
+        assert parse_tracking_input(text) == expected
+
     def test_add_tracking_item(self):
         """Adding normalizes the number and defaults the name and courier."""
         result = add_tracking_item([], " ab12 cd34 ")

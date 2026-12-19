@@ -30,6 +30,7 @@ __all__ = [
     "SkroutzCourier",
     "SvuumCourier",
     "COURIER_REGISTRY",
+    "couriers_by_format",
     "get_courier",
     "is_refused",
     "tracking_page_url",
@@ -77,16 +78,21 @@ def tracking_page_url(courier_code: str, tracking_number: str) -> str | None:
     return courier_class.tracking_page_url(tracking_number) if courier_class else None
 
 
-def couriers_by_likelihood(tracking_number: str) -> list[type[BaseCourier]]:
-    """Return all couriers, those whose number format matches first."""
+def couriers_by_format(tracking_number: str) -> list[str]:
+    """Return the codes of the couriers whose number format matches."""
     tn = tracking_number.strip().upper()
-    matching = [
-        courier_class
-        for courier_class in COURIER_REGISTRY.values()
+    return [
+        code
+        for code, courier_class in COURIER_REGISTRY.items()
         if any(re.match(pattern, tn) for pattern in getattr(courier_class, "PATTERNS", []))
     ]
-    return matching + [
-        courier_class for courier_class in COURIER_REGISTRY.values() if courier_class not in matching
+
+
+def couriers_by_likelihood(tracking_number: str) -> list[type[BaseCourier]]:
+    """Return all couriers, those whose number format matches first."""
+    matching = couriers_by_format(tracking_number)
+    return [COURIER_REGISTRY[code] for code in matching] + [
+        courier_class for code, courier_class in COURIER_REGISTRY.items() if code not in matching
     ]
 
 

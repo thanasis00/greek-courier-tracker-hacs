@@ -24,9 +24,13 @@ from .const import (
     MIN_SCAN_INTERVAL,
     CourierType,
 )
+from .couriers import couriers_by_format
 from .couriers.base import TrackingResult
 
 GREEK = re.compile(r"[\u0370-\u03FF\u1F00-\u1FFF]")
+
+# No courier has longer numbers (ELTA: 13), so longer text has a name in it
+LONGEST_GROUPED_NUMBER = 13
 
 # Greek for the English statuses the couriers report themselves
 STATUS_TEXT_EL = {
@@ -109,12 +113,36 @@ def normalize_tracking_number(tracking_number: str) -> str:
 def parse_tracking_input(text: str) -> tuple[str, str | None]:
     """Split free text like "SE123456789GR Shoes" or "SE123456789GR: Shoes".
 
+    The number may be written in groups ("SE 123 456 789 GR Shoes").
     Returns the normalized tracking number and the optional name.
     """
-    parts = re.split(r"\s*:\s*|\s+", (text or "").strip(), maxsplit=1)
-    tracking_number = normalize_tracking_number(parts[0]) if parts else ""
-    name = parts[1].strip() if len(parts) > 1 and parts[1].strip() else None
-    return tracking_number, name
+    text = (text or "").strip()
+    end = _tracking_number_end(text)
+    name = re.sub(r"^\s*:?\s*", "", text[end:])
+    return normalize_tracking_number(text[:end]), name or None
+
+
+def _tracking_number_end(text: str) -> int:
+    """Return where the tracking number at the start of a text ends.
+
+    It is the first word, unless that has no known number format and gets one
+    together with the words after it. Of several such numbers the longest counts:
+    "123 4567 890" has 10 digits, not the 7 it starts with.
+    """
+    words = list(re.finditer(r"\S+", text.partition(":")[0]))
+    if not words:
+        return 0
+    end = words[0].end()
+    if couriers_by_format(words[0].group()):
+        return end
+    for word in words[1:]:
+        number = normalize_tracking_number(text[:word.end()])
+        if len(number) > LONGEST_GROUPED_NUMBER:
+            break
+        # Any 13 letters and digits look like a Skroutz number, so a name would too
+        if any(courier != CourierType.SKROUTZ for courier in couriers_by_format(number)):
+            end = word.end()
+    return end
 
 
 def get_tracking_data(entry: ConfigEntry) -> list[dict[str, Any]]:
